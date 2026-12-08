@@ -2,7 +2,7 @@
 <html lang="sv">
   <head>
     <meta charset="utf-8" />
-    <title>Jönköping nu</title>
+    <title>Väder och buss</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta
@@ -106,22 +106,44 @@
         font-weight: normal;
         margin: 0 0 12px;
       }
-      .item {
-        padding: 12px 0 12px 14px;
-        border-left: 5px solid var(--lake);
-        margin-bottom: 12px;
-        background: #f5f8f9;
+      .dep {
+        display: -webkit-flex;
+        display: flex;
+        -webkit-align-items: baseline;
+        align-items: baseline;
+        padding: 12px 0;
+        border-top: 1px solid var(--line);
+        font-size: 24px;
       }
-      .item.warn {
-        border-left-color: var(--amber);
+      .dep .line {
+        width: 80px;
+        font-family: Georgia, serif;
+        font-size: 32px;
+        color: var(--lake);
       }
-      .item b {
+      .dep .dir {
+        -webkit-flex: 1;
+        flex: 1;
+      }
+      .dep .when {
+        text-align: right;
+        min-width: 120px;
+        font-size: 28px;
+      }
+      .dep .late {
+        color: var(--amber);
+        font-size: 18px;
         display: block;
-        font-size: 20px;
       }
-      .item span {
-        font-size: 17px;
-        opacity: 0.8;
+      .dep.cx .dir,
+      .dep.cx .when {
+        text-decoration: line-through;
+        opacity: 0.55;
+      }
+      #sun {
+        font-size: 20px;
+        margin-top: 6px;
+        opacity: 0.75;
       }
       .note {
         font-size: 18px;
@@ -137,7 +159,7 @@
   <body>
     <div class="wrap">
       <header>
-        <h1>Jönköping</h1>
+        <h1>Huskvarna</h1>
         <div id="clock"></div>
       </header>
       <div class="main">
@@ -145,21 +167,26 @@
           <div id="temp">–</div>
           <div id="desc">Hämtar väder…</div>
           <div id="wind"></div>
+          <div id="sun"></div>
           <div class="days" id="days"></div>
         </section>
         <section class="traffic">
-          <h2>Trafikläget i länet</h2>
-          <div id="traffic" class="note">Hämtar trafikinformation…</div>
+          <h2>Avgångar från Huskvarna Stensholm</h2>
+          <div id="deps" class="note">Hämtar avgångar…</div>
         </section>
       </div>
-      <footer id="updated"></footer>
+      <footer>
+        <span id="updated"></span> &nbsp; Väder från Open-Meteo, avgångar från
+        Trafiklab.se
+      </footer>
     </div>
     <script>
-      // Fyll i din gratisnyckel från https://data.trafikverket.se (lämna tom för att dölja trafik)
-      var TRAFIKVERKET_KEY = "243128bf9182427680ec9378caf7698b";
+      // Fyll i din gratisnyckel (Trafiklab Realtime APIs) från https://developer.trafiklab.se
+      var TRAFIKLAB_KEY = "d061a7e504fc4d38a5ea5a61859bf865";
+      var STOP_ID = "9021006001446000"; // valfritt: klistra in hållplatsens id här för att hoppa över namnsökningen
+      var STOP_NAMES = ["Huskvarna Stensholm", "Stensholm"];
       var LAT = 57.78,
-        LON = 14.16,
-        COUNTY = "6"; // Jönköpings län
+        LON = 14.16;
 
       var CODES = {
         0: "Klart",
@@ -191,17 +218,27 @@
       };
       var DAYS = ["Sön", "Mån", "Tis", "Ons", "Tors", "Fre", "Lör"];
 
+      var lastErr = "";
       function get(url, cb, errcb) {
         var x = new XMLHttpRequest();
         x.open("GET", url);
         x.onload = function () {
+          if (x.status !== 200) {
+            lastErr = "HTTP " + x.status;
+            errcb();
+            return;
+          }
           try {
             cb(JSON.parse(x.responseText));
           } catch (e) {
+            lastErr = "oväntat svar";
             errcb();
           }
         };
-        x.onerror = errcb;
+        x.onerror = function () {
+          lastErr = "anropet blockerades eller nådde inte fram";
+          errcb();
+        };
         x.send();
       }
       function pad(n) {
@@ -233,7 +270,7 @@
           LAT +
           "&longitude=" +
           LON +
-          "&current_weather=true&daily=weathercode,temperature_2m_max,temperature_2m_min" +
+          "&current_weather=true&daily=weathercode,temperature_2m_max,temperature_2m_min,sunrise,sunset" +
           "&windspeed_unit=ms&timezone=Europe%2FStockholm";
         get(
           url,
@@ -245,6 +282,11 @@
               CODES[c.weathercode] || "";
             document.getElementById("wind").textContent =
               "Vind " + Math.round(c.windspeed) + " m/s";
+            document.getElementById("sun").textContent =
+              "Soluppgång " +
+              r.daily.sunrise[0].slice(11, 16) +
+              "   Solnedgång " +
+              r.daily.sunset[0].slice(11, 16);
             var html = "";
             for (var i = 1; i < 5; i++) {
               var d = new Date(r.daily.time[i] + "T12:00:00");
@@ -268,63 +310,131 @@
         );
       }
 
-      function traffic() {
-        var el = document.getElementById("traffic");
-        if (!TRAFIKVERKET_KEY) {
-          el.textContent =
-            "Lägg in din Trafikverket-nyckel i filen för att visa trafik.";
+      function parseT(t) {
+        // "YYYY-MM-DDTHH:mm:ss" som lokal tid
+        return new Date(
+          +t.slice(0, 4),
+          +t.slice(5, 7) - 1,
+          +t.slice(8, 10),
+          +t.slice(11, 13),
+          +t.slice(14, 16),
+        );
+      }
+
+      function findStop(i, cb, err) {
+        if (STOP_ID) {
+          cb(STOP_ID);
           return;
         }
-        var xml =
-          '<REQUEST><LOGIN authenticationkey="' +
-          TRAFIKVERKET_KEY +
-          '"/>' +
-          '<QUERY objecttype="Situation" schemaversion="1.5" limit="6">' +
-          '<FILTER><EQ name="Deviation.CountyNo" value="' +
-          COUNTY +
-          '"/></FILTER>' +
-          "<INCLUDE>Deviation.Header</INCLUDE><INCLUDE>Deviation.Message</INCLUDE>" +
-          "<INCLUDE>Deviation.SeverityText</INCLUDE><INCLUDE>Deviation.RoadNumber</INCLUDE>" +
-          "</QUERY></REQUEST>";
-        var x = new XMLHttpRequest();
-        x.open("POST", "https://api.trafikinfo.trafikverket.se/v2/data.json");
-        x.setRequestHeader("Content-Type", "text/xml");
-        x.onload = function () {
-          try {
-            var s =
-              JSON.parse(x.responseText).RESPONSE.RESULT[0].Situation || [];
-            if (!s.length) {
-              el.textContent = "Inga störningar just nu.";
+        var saved = null;
+        try {
+          saved = localStorage.getItem("areaId");
+        } catch (e) {}
+        if (saved) {
+          cb(saved);
+          return;
+        }
+        if (i >= STOP_NAMES.length) {
+          err();
+          return;
+        }
+        get(
+          "https://realtime-api.trafiklab.se/v1/stops/name/" +
+            encodeURIComponent(STOP_NAMES[i]) +
+            "?key=" +
+            TRAFIKLAB_KEY,
+          function (r) {
+            var g = r.stop_groups || [],
+              pick = null,
+              j;
+            for (j = 0; j < g.length && !pick; j++)
+              if (/huskvarna.*stensholm/i.test(g[j].name)) pick = g[j];
+            for (j = 0; j < g.length && !pick; j++)
+              if (/stensholm/i.test(g[j].name)) pick = g[j];
+            if (!pick) {
+              findStop(i + 1, cb, err);
               return;
             }
-            var html = "";
-            for (var i = 0; i < s.length; i++) {
-              var d = s[i].Deviation[0];
-              var bad = /stor|allvarlig/i.test(d.SeverityText || "");
-              html +=
-                '<div class="item' +
-                (bad ? " warn" : "") +
-                '"><b>' +
-                esc(d.RoadNumber ? d.RoadNumber + ": " : "") +
-                esc(d.Header) +
-                "</b><span>" +
-                esc(d.Message) +
-                "</span></div>";
-            }
-            el.innerHTML = html;
-          } catch (e) {
-            el.textContent = "Kunde inte läsa trafikdata.";
-          }
-        };
-        x.onerror = function () {
-          el.textContent = "Kunde inte hämta trafik.";
-        };
-        x.send(xml);
+            try {
+              localStorage.setItem("areaId", pick.id);
+            } catch (e) {}
+            cb(pick.id);
+          },
+          function () {
+            findStop(i + 1, cb, err);
+          },
+        );
+      }
+
+      function departures() {
+        var el = document.getElementById("deps");
+        if (!TRAFIKLAB_KEY) {
+          el.textContent =
+            "Lägg in din Trafiklab-nyckel i filen för att visa avgångar.";
+          return;
+        }
+        findStop(
+          0,
+          function (id) {
+            get(
+              "https://realtime-api.trafiklab.se/v1/departures/" +
+                id +
+                "?key=" +
+                TRAFIKLAB_KEY,
+              function (r) {
+                var d = r.departures || [],
+                  now = new Date(),
+                  html = "",
+                  n = 0;
+                for (var i = 0; i < d.length && n < 8; i++) {
+                  var x = d[i],
+                    t = parseT(x.canceled ? x.scheduled : x.realtime);
+                  var min = Math.round((t - now) / 60000);
+                  if (min < 0) continue;
+                  var when =
+                    min < 1
+                      ? "Nu"
+                      : min < 15
+                        ? min + " min"
+                        : pad(t.getHours()) + ":" + pad(t.getMinutes());
+                  var late =
+                    x.is_realtime && x.delay >= 120
+                      ? '<span class="late">+' +
+                        Math.round(x.delay / 60) +
+                        " min</span>"
+                      : "";
+                  html +=
+                    '<div class="dep' +
+                    (x.canceled ? " cx" : "") +
+                    '"><span class="line">' +
+                    esc(x.route.designation || x.route.name) +
+                    '</span><span class="dir">' +
+                    esc(x.route.direction) +
+                    '</span><span class="when">' +
+                    when +
+                    late +
+                    "</span></div>";
+                  n++;
+                }
+                el.innerHTML = html || "Inga avgångar den närmaste timmen.";
+              },
+              function () {
+                el.textContent = "Kunde inte hämta avgångar.";
+              },
+            );
+          },
+          function () {
+            el.textContent =
+              "Hittade inte hållplatsen" +
+              (lastErr ? " (" + lastErr + ")" : " i sökresultatet") +
+              ".";
+          },
+        );
       }
 
       function refresh() {
         weather();
-        traffic();
+        departures();
         var d = new Date();
         document.getElementById("updated").textContent =
           "Uppdaterad " + pad(d.getHours()) + ":" + pad(d.getMinutes());
@@ -332,7 +442,7 @@
       clock();
       refresh();
       setInterval(clock, 15000);
-      setInterval(refresh, 300000);
+      setInterval(refresh, 120000);
     </script>
   </body>
 </html>
