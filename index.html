@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <title>Jönköping nu</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <style>
+      :root {
+        --mist: #e9eef0;
+        --ink: #14232b;
+        --lake: #1f5f7a;
+        --amber: #c77d12;
+        --line: #b9c7cd;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--mist);
+        color: var(--ink);
+        font-family: "Avenir Next", "Helvetica Neue", Helvetica, sans-serif;
+      }
+      .wrap {
+        display: -webkit-flex;
+        display: flex;
+        -webkit-flex-direction: column;
+        flex-direction: column;
+        min-height: 100%;
+        padding: 28px 36px;
+      }
+      header {
+        display: -webkit-flex;
+        display: flex;
+        -webkit-justify-content: space-between;
+        justify-content: space-between;
+        -webkit-align-items: baseline;
+        align-items: baseline;
+        border-bottom: 2px solid var(--ink);
+        padding-bottom: 10px;
+      }
+      h1 {
+        font-family: Georgia, serif;
+        font-size: 30px;
+        font-weight: normal;
+        margin: 0;
+      }
+      #clock {
+        font-size: 30px;
+      }
+      .main {
+        display: -webkit-flex;
+        display: flex;
+        -webkit-flex: 1;
+        flex: 1;
+        margin-top: 24px;
+      }
+      .now {
+        -webkit-flex: 1;
+        flex: 1;
+        padding-right: 32px;
+        border-right: 1px solid var(--line);
+      }
+      #temp {
+        font-family: Georgia, serif;
+        font-size: 150px;
+        line-height: 1;
+        color: var(--lake);
+      }
+      #desc {
+        font-size: 30px;
+        margin-top: 6px;
+      }
+      #wind {
+        font-size: 20px;
+        margin-top: 8px;
+        opacity: 0.75;
+      }
+      .days {
+        margin-top: 28px;
+      }
+      .day {
+        display: -webkit-flex;
+        display: flex;
+        -webkit-justify-content: space-between;
+        justify-content: space-between;
+        padding: 9px 0;
+        border-top: 1px solid var(--line);
+        font-size: 22px;
+      }
+      .traffic {
+        -webkit-flex: 1.2;
+        flex: 1.2;
+        padding-left: 32px;
+      }
+      h2 {
+        font-family: Georgia, serif;
+        font-size: 24px;
+        font-weight: normal;
+        margin: 0 0 12px;
+      }
+      .item {
+        padding: 12px 0 12px 14px;
+        border-left: 5px solid var(--lake);
+        margin-bottom: 12px;
+        background: #f5f8f9;
+      }
+      .item.warn {
+        border-left-color: var(--amber);
+      }
+      .item b {
+        display: block;
+        font-size: 20px;
+      }
+      .item span {
+        font-size: 17px;
+        opacity: 0.8;
+      }
+      .note {
+        font-size: 18px;
+        opacity: 0.7;
+      }
+      footer {
+        font-size: 14px;
+        opacity: 0.55;
+        margin-top: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>Jönköping</h1>
+        <div id="clock"></div>
+      </header>
+      <div class="main">
+        <section class="now">
+          <div id="temp">–</div>
+          <div id="desc">Hämtar väder…</div>
+          <div id="wind"></div>
+          <div class="days" id="days"></div>
+        </section>
+        <section class="traffic">
+          <h2>Trafikläget i länet</h2>
+          <div id="traffic" class="note">Hämtar trafikinformation…</div>
+        </section>
+      </div>
+      <footer id="updated"></footer>
+    </div>
+    <script>
+      // Fyll i din gratisnyckel från https://data.trafikverket.se (lämna tom för att dölja trafik)
+      var TRAFIKVERKET_KEY = "243128bf9182427680ec9378caf7698b";
+      var LAT = 57.78,
+        LON = 14.16,
+        COUNTY = "6"; // Jönköpings län
+
+      var CODES = {
+        0: "Klart",
+        1: "Mestadels klart",
+        2: "Halvklart",
+        3: "Mulet",
+        45: "Dimma",
+        48: "Rimfrost-dimma",
+        51: "Lätt duggregn",
+        53: "Duggregn",
+        55: "Tätt duggregn",
+        61: "Lätt regn",
+        63: "Regn",
+        65: "Kraftigt regn",
+        66: "Underkylt regn",
+        67: "Underkylt regn",
+        71: "Lätt snöfall",
+        73: "Snöfall",
+        75: "Kraftigt snöfall",
+        77: "Snökorn",
+        80: "Regnskurar",
+        81: "Regnskurar",
+        82: "Kraftiga skurar",
+        85: "Snöbyar",
+        86: "Snöbyar",
+        95: "Åska",
+        96: "Åska med hagel",
+        99: "Åska med hagel",
+      };
+      var DAYS = ["Sön", "Mån", "Tis", "Ons", "Tors", "Fre", "Lör"];
+
+      function get(url, cb, errcb) {
+        var x = new XMLHttpRequest();
+        x.open("GET", url);
+        x.onload = function () {
+          try {
+            cb(JSON.parse(x.responseText));
+          } catch (e) {
+            errcb();
+          }
+        };
+        x.onerror = errcb;
+        x.send();
+      }
+      function pad(n) {
+        return n < 10 ? "0" + n : "" + n;
+      }
+      function esc(s) {
+        var d = document.createElement("div");
+        d.appendChild(document.createTextNode(s || ""));
+        return d.innerHTML;
+      }
+
+      function clock() {
+        var d = new Date();
+        document.getElementById("clock").textContent =
+          DAYS[d.getDay()] +
+          " " +
+          d.getDate() +
+          "/" +
+          (d.getMonth() + 1) +
+          "  " +
+          pad(d.getHours()) +
+          ":" +
+          pad(d.getMinutes());
+      }
+
+      function weather() {
+        var url =
+          "https://api.open-meteo.com/v1/forecast?latitude=" +
+          LAT +
+          "&longitude=" +
+          LON +
+          "&current_weather=true&daily=weathercode,temperature_2m_max,temperature_2m_min" +
+          "&windspeed_unit=ms&timezone=Europe%2FStockholm";
+        get(
+          url,
+          function (r) {
+            var c = r.current_weather;
+            document.getElementById("temp").textContent =
+              Math.round(c.temperature) + "°";
+            document.getElementById("desc").textContent =
+              CODES[c.weathercode] || "";
+            document.getElementById("wind").textContent =
+              "Vind " + Math.round(c.windspeed) + " m/s";
+            var html = "";
+            for (var i = 1; i < 5; i++) {
+              var d = new Date(r.daily.time[i] + "T12:00:00");
+              html +=
+                '<div class="day"><span>' +
+                DAYS[d.getDay()] +
+                " – " +
+                (CODES[r.daily.weathercode[i]] || "") +
+                "</span><span>" +
+                Math.round(r.daily.temperature_2m_max[i]) +
+                "° / " +
+                Math.round(r.daily.temperature_2m_min[i]) +
+                "°</span></div>";
+            }
+            document.getElementById("days").innerHTML = html;
+          },
+          function () {
+            document.getElementById("desc").textContent =
+              "Kunde inte hämta väder";
+          },
+        );
+      }
+
+      function traffic() {
+        var el = document.getElementById("traffic");
+        if (!TRAFIKVERKET_KEY) {
+          el.textContent =
+            "Lägg in din Trafikverket-nyckel i filen för att visa trafik.";
+          return;
+        }
+        var xml =
+          '<REQUEST><LOGIN authenticationkey="' +
+          TRAFIKVERKET_KEY +
+          '"/>' +
+          '<QUERY objecttype="Situation" schemaversion="1.5" limit="6">' +
+          '<FILTER><EQ name="Deviation.CountyNo" value="' +
+          COUNTY +
+          '"/></FILTER>' +
+          "<INCLUDE>Deviation.Header</INCLUDE><INCLUDE>Deviation.Message</INCLUDE>" +
+          "<INCLUDE>Deviation.SeverityText</INCLUDE><INCLUDE>Deviation.RoadNumber</INCLUDE>" +
+          "</QUERY></REQUEST>";
+        var x = new XMLHttpRequest();
+        x.open("POST", "https://api.trafikinfo.trafikverket.se/v2/data.json");
+        x.setRequestHeader("Content-Type", "text/xml");
+        x.onload = function () {
+          try {
+            var s =
+              JSON.parse(x.responseText).RESPONSE.RESULT[0].Situation || [];
+            if (!s.length) {
+              el.textContent = "Inga störningar just nu.";
+              return;
+            }
+            var html = "";
+            for (var i = 0; i < s.length; i++) {
+              var d = s[i].Deviation[0];
+              var bad = /stor|allvarlig/i.test(d.SeverityText || "");
+              html +=
+                '<div class="item' +
+                (bad ? " warn" : "") +
+                '"><b>' +
+                esc(d.RoadNumber ? d.RoadNumber + ": " : "") +
+                esc(d.Header) +
+                "</b><span>" +
+                esc(d.Message) +
+                "</span></div>";
+            }
+            el.innerHTML = html;
+          } catch (e) {
+            el.textContent = "Kunde inte läsa trafikdata.";
+          }
+        };
+        x.onerror = function () {
+          el.textContent = "Kunde inte hämta trafik.";
+        };
+        x.send(xml);
+      }
+
+      function refresh() {
+        weather();
+        traffic();
+        var d = new Date();
+        document.getElementById("updated").textContent =
+          "Uppdaterad " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+      }
+      clock();
+      refresh();
+      setInterval(clock, 15000);
+      setInterval(refresh, 300000);
+    </script>
+  </body>
+</html>
