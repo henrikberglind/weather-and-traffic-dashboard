@@ -2,9 +2,10 @@
 <html lang="sv">
   <head>
     <meta charset="utf-8" />
-    <title>Väder och buss</title>
+    <title>Jönköping nu</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta
       name="apple-mobile-web-app-status-bar-style"
       content="black-translucent"
@@ -159,7 +160,7 @@
   <body>
     <div class="wrap">
       <header>
-        <h1>Huskvarna</h1>
+        <h1>Stensholm</h1>
         <div id="clock"></div>
       </header>
       <div class="main">
@@ -182,11 +183,11 @@
     </div>
     <script>
       // Fyll i din gratisnyckel (Trafiklab Realtime APIs) från https://developer.trafiklab.se
-      var TRAFIKLAB_KEY = "d061a7e504fc4d38a5ea5a61859bf865";
-      var STOP_ID = "9021006001446000"; // valfritt: klistra in hållplatsens id här för att hoppa över namnsökningen
+      var TRAFIKLAB_KEY = "91f9daeafe8a40e7a7705f4a07039fc1";
+      var STOP_ID = ""; // valfritt: klistra in hållplatsens id här för att hoppa över namnsökningen
       var STOP_NAMES = ["Huskvarna Stensholm", "Stensholm"];
-      var LAT = 57.78,
-        LON = 14.16;
+      var LAT = 57.77,
+        LON = 14.31;
 
       var CODES = {
         0: "Klart",
@@ -283,9 +284,9 @@
             document.getElementById("wind").textContent =
               "Vind " + Math.round(c.windspeed) + " m/s";
             document.getElementById("sun").textContent =
-              "Soluppgång " +
+              "Sol upp " +
               r.daily.sunrise[0].slice(11, 16) +
-              "   Solnedgång " +
+              "   Sol ner " +
               r.daily.sunset[0].slice(11, 16);
             var html = "";
             for (var i = 1; i < 5; i++) {
@@ -442,7 +443,7 @@
       clock();
       refresh();
       setInterval(clock, 15000);
-      setInterval(refresh, 120000);
+      setInterval(refresh, 300000);
     </script>
   </body>
 </html>
