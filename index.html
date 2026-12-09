@@ -2,7 +2,7 @@
 <html lang="sv">
   <head>
     <meta charset="utf-8" />
-    <title>Stensholm - Väder och bussavgångar</title>
+    <title>Stensholm - väder och bussavgångar</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -12,11 +12,11 @@
     />
     <style>
       :root {
-        --mist: #e9eef0;
-        --ink: #14232b;
-        --lake: #1f5f7a;
-        --amber: #c77d12;
-        --line: #b9c7cd;
+        --mist: #fce8ee;
+        --ink: #2b1b24;
+        --lake: #a02c5a;
+        --amber: #a8520a;
+        --line: #e3bfcb;
       }
       * {
         box-sizing: border-box;
@@ -96,6 +96,42 @@
         border-top: 1px solid var(--line);
         font-size: 22px;
       }
+      .hours {
+        display: -webkit-flex;
+        display: flex;
+        margin-top: 24px;
+        border-top: 2px solid var(--ink);
+      }
+      .h {
+        -webkit-flex: 1;
+        flex: 1;
+        text-align: center;
+        padding: 8px 0;
+      }
+      .h .t {
+        font-size: 16px;
+        opacity: 0.7;
+      }
+      .h .v {
+        font-size: 24px;
+        margin: 4px 0;
+      }
+      .h .bar {
+        height: 36px;
+        position: relative;
+      }
+      .h .bar i {
+        position: absolute;
+        bottom: 0;
+        left: 32%;
+        width: 36%;
+        background: var(--lake);
+        opacity: 0.55;
+      }
+      .h .p {
+        font-size: 15px;
+        opacity: 0.75;
+      }
       .traffic {
         -webkit-flex: 1.2;
         flex: 1.2;
@@ -141,6 +177,18 @@
         text-decoration: line-through;
         opacity: 0.55;
       }
+      .grp {
+        margin-bottom: 14px;
+      }
+      .gh {
+        font-family: Georgia, serif;
+        font-size: 22px;
+      }
+      .gd {
+        font-size: 16px;
+        opacity: 0.7;
+        margin-bottom: 4px;
+      }
       #sun {
         font-size: 20px;
         margin-top: 6px;
@@ -160,7 +208,7 @@
   <body>
     <div class="wrap">
       <header>
-        <h1>Stensholm</h1>
+        <h1 id="greet">God dag!</h1>
         <div id="clock"></div>
       </header>
       <div class="main">
@@ -169,10 +217,11 @@
           <div id="desc">Hämtar väder…</div>
           <div id="wind"></div>
           <div id="sun"></div>
+          <div class="hours" id="hours"></div>
           <div class="days" id="days"></div>
         </section>
         <section class="traffic">
-          <h2>Avgångar från Stensholm</h2>
+          <h2>Bussavgångar från Stensholm</h2>
           <div id="deps" class="note">Hämtar avgångar…</div>
         </section>
       </div>
@@ -184,8 +233,8 @@
     <script>
       // Fyll i din gratisnyckel (Trafiklab Realtime APIs) från https://developer.trafiklab.se
       var TRAFIKLAB_KEY = "91f9daeafe8a40e7a7705f4a07039fc1";
-      var STOP_ID = ""; // valfritt: klistra in hållplatsens id här för att hoppa över namnsökningen
-      var STOP_NAMES = ["Huskvarna Stensholm", "Stensholm"];
+      var STOP_ID = "740039756"; // valfritt: klistra in hållplatsens id här för att hoppa över namnsökningen
+      var STOP_NAMES = [];
       var LAT = 57.77,
         LON = 14.31;
 
@@ -251,8 +300,18 @@
         return d.innerHTML;
       }
 
+      function greeting(d) {
+        var m = d.getHours() * 60 + d.getMinutes();
+        if (m >= 300 && m < 570) return "God morgon!"; // 05:00-09:29
+        if (m >= 570 && m < 720) return "God förmiddag!"; // 09:30-11:59
+        if (m >= 720 && m < 1020) return "God eftermiddag!"; // 12:00-16:59
+        if (m >= 1020 && m < 1350) return "God kväll!"; // 17:00-22:29
+        return "God natt!"; // 22:30-04:59
+      }
+
       function clock() {
         var d = new Date();
+        document.getElementById("greet").textContent = greeting(d);
         document.getElementById("clock").textContent =
           DAYS[d.getDay()] +
           " " +
@@ -271,7 +330,7 @@
           LAT +
           "&longitude=" +
           LON +
-          "&current_weather=true&daily=weathercode,temperature_2m_max,temperature_2m_min,sunrise,sunset" +
+          "&current_weather=true&hourly=temperature_2m,precipitation_probability&daily=weathercode,temperature_2m_max,temperature_2m_min,sunrise,sunset" +
           "&windspeed_unit=ms&timezone=Europe%2FStockholm";
         get(
           url,
@@ -288,6 +347,30 @@
               r.daily.sunrise[0].slice(11, 16) +
               "   Solnedgång " +
               r.daily.sunset[0].slice(11, 16);
+            var hh = "",
+              start = 0,
+              k,
+              nowH = c.time.slice(0, 13);
+            for (k = 0; k < r.hourly.time.length; k++) {
+              if (r.hourly.time[k].slice(0, 13) >= nowH) {
+                start = k;
+                break;
+              }
+            }
+            for (k = start; k < start + 8 && k < r.hourly.time.length; k++) {
+              var p = r.hourly.precipitation_probability[k] || 0;
+              hh +=
+                '<div class="h"><div class="t">' +
+                r.hourly.time[k].slice(11, 13) +
+                '</div><div class="v">' +
+                Math.round(r.hourly.temperature_2m[k]) +
+                '°</div><div class="bar"><i style="height:' +
+                Math.round(p * 0.36) +
+                'px"></i></div><div class="p">' +
+                p +
+                " %</div></div>";
+            }
+            document.getElementById("hours").innerHTML = hh;
             var html = "";
             for (var i = 1; i < 5; i++) {
               var d = new Date(r.daily.time[i] + "T12:00:00");
@@ -386,12 +469,24 @@
                 var d = r.departures || [],
                   now = new Date(),
                   html = "",
-                  n = 0;
-                for (var i = 0; i < d.length && n < 8; i++) {
+                  g = {},
+                  order = [],
+                  i,
+                  k;
+                for (i = 0; i < d.length; i++) {
                   var x = d[i],
                     t = parseT(x.canceled ? x.scheduled : x.realtime);
                   var min = Math.round((t - now) / 60000);
                   if (min < 0) continue;
+                  var key = "d_" + (x.route.direction || "?");
+                  if (!g[key]) {
+                    g[key] = {
+                      name: x.route.direction || "okänd riktning",
+                      rows: [],
+                    };
+                    order.push(key);
+                  }
+                  var grp = g[key];
                   var when =
                     min < 1
                       ? "Nu"
@@ -404,18 +499,26 @@
                         Math.round(x.delay / 60) +
                         " min</span>"
                       : "";
-                  html +=
+                  grp.rows.push(
                     '<div class="dep' +
-                    (x.canceled ? " cx" : "") +
-                    '"><span class="line">' +
-                    esc(x.route.designation || x.route.name) +
-                    '</span><span class="dir">' +
-                    esc(x.route.direction) +
-                    '</span><span class="when">' +
-                    when +
-                    late +
-                    "</span></div>";
-                  n++;
+                      (x.canceled ? " cx" : "") +
+                      '"><span class="line">' +
+                      esc(x.route.designation || x.route.name) +
+                      '</span><span class="dir"></span><span class="when">' +
+                      when +
+                      late +
+                      "</span></div>",
+                  );
+                }
+                var per = order.length > 2 ? 3 : 4;
+                for (k = 0; k < order.length; k++) {
+                  var q = g[order[k]];
+                  html +=
+                    '<div class="grp"><div class="gh">Mot ' +
+                    esc(q.name) +
+                    "</div>" +
+                    q.rows.slice(0, per).join("") +
+                    "</div>";
                 }
                 el.innerHTML = html || "Inga avgångar den närmaste timmen.";
               },
